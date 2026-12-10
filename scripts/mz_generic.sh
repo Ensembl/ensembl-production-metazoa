@@ -245,104 +245,10 @@ fi
 GFF_FILE=$(get_meta_conf $META_FILE 'GFF_FILE')
 
 
-# getting data from repbase to upcast species name
-REPBASE_SPECIES_NAME="$(get_meta_conf $META_FILE REPBASE_SPECIES_NAME_RAW)"
-if [ -z "$REPBASE_SPECIES_NAME" ]; then
-  REPBASE_SPECIES_NAME=$(echo "$SPECIES_SCI" | perl -pe 's/[ _]+/_/g')
-fi
-
-REPBASE_OUT_DIR=$DATA_DIR/data/pipeline_out/repeat_lib/repbase
-get_repbase_lib "$SPECIES_SCI" $CMD $DBNAME $REPBASE_OUT_DIR
-REPBASE_FILE_NEW=$REPBASE_OUT_DIR/repbase.lib
-
-DISABLE_REPBASE_NAME_UPCAST=$(get_meta_conf $META_FILE_RAW DISABLE_REPBASE_NAME_UPCAST)
-if [ -z "${DISABLE_REPBASE_NAME_UPCAST}" \
-     -o \( "x${DISABLE_REPBASE_NAME_UPCAST}" != "xYES" \
-     -a "x${DISABLE_REPBASE_NAME_UPCAST}" != "x1" \) ]; then
-  REPBASE_SPECIES_NAME=$(cat $REPBASE_OUT_DIR/_repbase_species_name)
-else
-  REPBASE_SPECIES_NAME_NEW=$(cat $REPBASE_OUT_DIR/_repbase_species_name)
-  if [ "$REPBASE_SPECIES_NAME" != "$REPBASE_SPECIES_NAME_NEW" ]; then
-    REPBASE_FILE_NEW=
-  fi
-fi
-
-# building repeat libraries
-REP_LIB="$(get_meta_conf $META_FILE_RAW REP_LIB)"
-
-if [ -z "$REP_LIB" ]; then
-  # try to get raw lib
-  REP_LIB="$(get_meta_conf $META_FILE_RAW REP_LIB_RAW)"
-  if [ -z "$REP_LIB" ]; then
-    # repeats harvesting
-    construct_repeat_libraries $CMD_W $DBNAME $SPECIES \
-      $DATA_DIR/data/pipeline_out/repeat_lib \
-      "$(get_meta_conf $META_FILE_RAW REPEAT_MODELER_OPTIONS)"
-
-    REP_LIB="$DATA_DIR/data/pipeline_out/repeat_lib/${SPECIES}.rm.lib"
-    # nonref_unset_toplevel $CMD_W $DBNAME
-  fi
-
-  # repeats filtering stage
-  REPBASE_FILTER="$(get_meta_conf $META_FILE_RAW REPBASE_FILTER)"
-  REPBASE_FILE="$(get_meta_conf $META_FILE_RAW REPBASE_FILE)"
-
-  if [ -z "$GFF_FILE" ]; then
-    REPBASE_FILTER='NO'
-  fi
-
-  # get RepBase from repeat masker if nothing specified
-  if [ -z "$REPBASE_FILTER" -o "x$REPBASE_FILTER" != "xNO" ]; then
-    if [ -z "$REPBASE_FILE" ]; then
-      REPBASE_FILE="$REPBASE_FILE_NEW"
-    fi
-
-    if [ -n "$REPBASE_FILE" -a -f "$REPBASE_FILE" ]; then
-      # dump transctipts and translations
-      DUMP_TR_DIR=$DATA_DIR/data/pipeline_out/repeat_lib/tr_tr
-      dump_translations $CMD $DBNAME $DUMP_TR_DIR \
-        ${SCRIPTS}/ensembl.prod.${ENS_VERSION} \
-        "cds" # dump CDS. I.e. UTRs having repeats are valid models
-
-      RM_CLEAN_RNA_FILE=${DUMP_TR_DIR}/tr.fna
-      RM_CLEAN_PEP_FILE=${DUMP_TR_DIR}/pep.faa
-
-      rm_clean_peps=$(grep -c '>' $RM_CLEAN_PEP_FILE)
-      if [ "$rm_clean_peps" -gt "0" ]; then
-        filter_repeat_library $REP_LIB \
-          $REPBASE_FILE \
-          $RM_CLEAN_PEP_FILE \
-          $RM_CLEAN_RNA_FILE \
-          "${SPECIES}.rm.filtered" \
-          $DATA_DIR/data/pipeline_out/repeat_lib/filter
-
-        REP_LIB="$DATA_DIR/data/pipeline_out/repeat_lib/filter/${SPECIES}.rm.filtered"
-      fi # rm_clean_peps
-    fi # -n REPBASE_FILE
-
-  fi # REPBASE_FILTER != NO
-fi # -z REPLIB
-
-# checkin rep lib size
-if [ -n "$REP_LIB" -a "x$REP_LIB" != "xNO" ]; then
-  rep_lib_size=$(grep -c '>' $REP_LIB)
-
-  if [ "$rep_lib_size" -lt "1" ]; then
-    echo "empty repeat library ${REP_LIB}" >> /dev/stderr
-    IGNORE_EMPTY_REP_LIB=$(get_meta_conf $META_FILE_RAW IGNORE_EMPTY_REP_LIB)
-    if [ -n "$IGNORE_EMPTY_REP_LIB" -a "x$IGNORE_EMPTY_REP_LIB" != "xNO" -a "x$IGNORE_EMPTY_REP_LIB" != "x0" ]; then
-      REP_LIB="NO"
-      echo "  ignoring. (IGNORE_EMPTY_REP_LIB=${IGNORE_EMPTY_REP_LIB})" >> /dev/stderr
-    else
-      echo "  failing. set IGNORE_EMPTY_REP_LIB=1 to ignore" >> /dev/stderr
-      fail
-    fi
-  fi
-fi
-
-# repeat masking
-run_repeat_masking $CMD_W $DBNAME $SPECIES "$REP_LIB" $DATA_DIR/data/pipeline_out/dna_features "$REPBASE_SPECIES_NAME" "$META_FILE_RAW"
-# nonref_unset_toplevel $CMD_W $DBNAME
+run_genomio_repeat_masking "$CMD" "$PROD_SERVER" "$DBNAME" \
+  "$META_FILE" "$META_FILE_RAW" "$ASM_DIR" \
+  "${SCRIPTS}/ensembl.prod.${ENS_VERSION}" "$SCRIPTS" \
+  "$PIPELINE_OUT_DIR" "$PROD_DBNAME"
 backup_relink $DBNAME $CMD repeat_masking $DATA_DIR/bup
 
 

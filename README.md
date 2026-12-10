@@ -248,14 +248,9 @@ every step altering core database is followed (at least should be) by `backup_re
 ```
 fill_meta
 ```
-Construction of repeat library and repeat masking
+Genomio repeat masking and feature loading
 ```
-get_repbase_lib
-construct_repeat_libraries
-dump_translations
-filter_repeat_library
-
-run_repeat_masking
+run_genomio_repeat_masking
 ```
 Running various pipelines if models (`GFF_FILE`) present
 ```

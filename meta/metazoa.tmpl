@@ -87,15 +87,7 @@ assembly.provider_url	https://www.ncbi.nlm.nih.gov/datasets/genome/_GENOME_ACCES
 annotation.provider_name	_ANNOTATION_PROVIDER_NAME_
 annotation.provider_url	_REFSEQ_ANN_REPORT_URL_
 
-#no CONF	REPEAT_MODELER_OPTIONS	-max_seq_length 19000000
-#  to change the lower allowed length [default 5000]: -min_slice_length 1000
-#  to change the splitting length threshold [default 10_000_000]: -max_seq_length 19000000
-
-#large CONF	DNA_FEATURES_OPTIONS	-repeatmasker_exe $NFS_SHARED/pkgs/RepeatMasker.4_0_7/RepeatMasker -repeatmasker_sensitivity all=low
-#  add to use redat: -redatrepeatmasker 1
-
-# to ignore empty de novo repeat libraries
-#no CONF	IGNORE_EMPTY_REP_LIB	YES
+#CONF	DISABLE_RED	YES
 
 
 # rna features and genes

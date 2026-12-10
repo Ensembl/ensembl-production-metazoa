@@ -168,25 +168,14 @@ The raw, uncommemted data from meta config file is loaded into the core's DB met
 `UPDATE_STABLE_IDS` |	NO/1 | `str:` `NO` or empty -- don't update; anything else -- updated |  Try to infer valid stable IDs for genes and transcripts with [`update_stable_ids_from_xref.pl`](scripts/update_stable_ids_from_xref.pl). Uses *GeneID* xref to replace not-uniq ones (like, i.e., *TRNAM-CAU-5*). Additional scripts options are taken from `UPDATE_STABLE_IDS_OPTIONS` variable (see below)
 `UPDATE_STABLE_IDS_OPTIONS` | | `str:` [`update_stable_ids_from_xref.pl`](scripts/update_stable_ids_from_xref.pl) additional options | Pass options to the stable IDs updater script. If `-fix_version 1` -- trims ID's version (`STABLE_ID.V`) and stores it into the separate field | Keep the default `-fix_version 0`
 
-### Repeat modelling / finding options
-Options for `get_repbase_lib`, `construct_repeat_libraries`, `filter_repeat_library` and `run_repeat_masking`
-wrappers from [lib.sh](script/lib.sh) used to construct de-novo repeat library, filter it and run repeat masking with it.
+### Repeat masking and repeat-finding options
+The `run_genomio_repeat_masking` wrapper in [lib.sh](../scripts/lib.sh) runs the Genomio RepeatMasker, TRF and RED pipelines, then loads their feature JSON through Genomio load-features. Transcripts and translations are dumped for the RepeatMasker pipeline. Pipeline parameters and working files are written under `data/pipeline_out`.
 
-*Should be revised, as the new version of the [`RepeatModeler`](https://github.com/Ensembl/ensembl-production-imported/blob/trunk/lib/perl/Bio/EnsEMBL/EGPipeline/PipeConfig/RepeatModeler_conf.pm) pipeline appeared, which incorporates filtering against transcriptom and proteome and deals with the repbase slicing.*
-
-
-| Option | Example | Type: possible values | Action | Comment|
-| - | - | - | -  | - |
-`REPBASE_SPECIES_NAME_RAW` | Tetranychus_urticae |`str:` `species name` (spaces or `_` allowed) | String to be used as `species name` to be used as `-species` parameter of the [`DNAFeatures`](https://github.com/Ensembl/ensembl-production-imported/blob/trunk/lib/perl/Bio/EnsEMBL/EGPipeline/PipeConfig/DNAFeatures_conf.pm) pipeline (called from `run_repeat_masking` wrapper), and get (with `get_repbase_lib`) corresponding slice of the RepBase library used by `filter_repeat_library` | The species scientific name is used by default
-`DISABLE_REPBASE_NAME_UPCAST` |`NO`| `str:` `YES`, `1` -- to disable; everyting else -- to allow| If it's not possible to get RepBase slice for the inferred or provided `species name` (`REPBASE_SPECIES_NAME_RAW`) an attempts are made to get repeats using higher taxonomical levels (bottom to top) to get non-empty slice. When this option is on (`YES`, `1`) such behaviour is blocked.  | better not to disable
-`REP_LIB` | `NO`, `/abs/path/to/final.rm.lib` | `str:` `NO` -- do nothing, empty -- run repeat modelling, `abs path` -- to use library provided  | If provided with `abs path` to the repeats library (fasta file), the later is used to `run_repeat_masking`. If empty -- logic for building de-novo library (`construct_repeat_libraries`) and its filtration(`filter_repeat_library`) is activated. If `NO` -- no custom library is used to `run_repeat_masking` (in addition to the standaert one)  | If provinding a library, better be sure, it's filtered against transcriptome (i.e. like [here](https://blaxter-lab-documentation.readthedocs.io/en/latest/filter-repeatmodeler-library.html))
-`REP_LIB_RAW`| `/path/to/unfiletered.rm.lib` | `str:` `abs path`, empty | If non-empty -- no de-novo repeat construction is performed, and the provided libray is filtered against transcriptome. The resulting filtered variant will be used for `run_repeat_masking`. |  
-`REPEAT_MODELER_OPTIONS` | `-min_slice_length 1000` , `-max_seq_length 19000000` | `str:` `options ` | Options to be passed to the [`RepeatModeler`](https://github.com/Ensembl/ensembl-production-imported/blob/trunk/lib/perl/Bio/EnsEMBL/EGPipeline/PipeConfig/RepeatModeler_conf.pm) pipeline called from [`construct_repeat_libraries`](scripts/lib.sh)
-`REPBASE_FILTER`| NO | `str:` `NO` -- disable, empty and everything else -- enable | Disable filtering the de-novo repeat library | Better not to use, keep enabled
-`REPBASE_FILE`| /path/to/curated.lib | `str: ` empty, `abs path` | If non-empty, the provided curated library is used imnstead of RepBase slice to filter proteome against. |
-`IGNORE_EMPTY_REP_LIB`| 1 | `str:` empty or anything  | If empty and the inferred (produced by the previous steps) de-novo library is empty terminates execution. If non-empty -- execution is not terminated. | Better not to enable it for the first run as a sanity check measure.
-`DNA_FEATURES_OPTIONS` | `-repeatmasker_exe .../pkgs/RepeatMasker.4_0_7/RepeatMasker` , `-redatrepeatmasker 1` | `str:` `options ` | Options to be passed to the [`DNAFeatures`](https://github.com/Ensembl/ensembl-production-imported/blob/trunk/lib/perl/Bio/EnsEMBL/EGPipeline/PipeConfig/DNAFeatures_conf.pm) pipeline called from [`run_repeat_masking`](scripts/lib.sh)
-`DNA_FEATURES_FORGIVE_REPEAT_MASKER` | `NO`, `YES`, `1` | `str:` `options ` | Automatically forgive failed [`DNAFeatures`](https://github.com/Ensembl/ensembl-production-imported/blob/trunk/lib/perl/Bio/EnsEMBL/EGPipeline/PipeConfig/DNAFeatures_conf.pm) `RepeatMasker` analysis jobs for pipeline called from [`run_repeat_masking`](scripts/lib.sh)
+| Option | Values | Action |
+| - | - | - |
+| `DISABLE_REPBASE_NAME_UPCAST` | `YES`, `1` | Sets RepeatMasker `repbase_upcast` to `false`; unset or any other value leaves the pipeline default enabled. |
+| `REPBASE_FILTER` | `NO`, `0`, `FALSE` | Sets RepeatMasker `filter_custom_library` to `false`. Filtering also defaults off when there is no `GFF_FILE`. |
+| `DISABLE_RED` | `YES`, `1`, `TRUE` | Skips the RED pipeline. The metazoa template enables this by default; the plants template disables it so RED runs for plants. |
 
 ### Various pipeline options
 #### RNAFeatures and RNAGenes pipeline related options

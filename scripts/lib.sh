@@ -1656,287 +1656,212 @@ function clean_neg_start_repeats () {
   $CMD -D $DBNAME -e 'delete from repeat_feature where repeat_start < 1 or repeat_end <= repeat_start;'
 }
 
-function construct_repeat_libraries () {
-  local CMD="$1"
-  local DBNAME="$2"
-  local SPECIES="$3"
-  local OUT_DIR="$4"
-  local REPEAT_MODELLER_OPTIONS="$5"
-
-  local DONE_TAG='_construct_repeat_libraries'
-  if ! check_done "$DONE_TAG"; then
-    echo "loading gene descriptions into $DBNAME" >> /dev/stderr
-
-    mkdir -p $OUT_DIR
-
-    pushd $OUT_DIR
-    [ -d $OUT_DIR/work.old ] && rm -rf $OUT_DIR/work.old
-    [ -d $OUT_DIR/work ] && mv $OUT_DIR/work $OUT_DIR/work.old
-
-    nonref_set_toplevel $CMD $DBNAME
-
-    # RepeatModeller
-    local REG_FILE=$OUT_DIR/prereqs/reg.conf
-    gen_one_db_reg_conf $CMD $DBNAME $SPECIES $REG_FILE
-
-    local SPECIES_TAG=$(echo $SPECIES | perl -pe 's/^([^_]{3})[^_]+(?:_([^_]{3}))?.*(_[^_]+)$/$1_$2$3/')
-
-    init_pipeline.pl Bio::EnsEMBL::EGPipeline::PipeConfig::RepeatModeler_conf \
-      $($CMD details script) \
-      -pipeline_tag "_${SPECIES_TAG}" \
-      -hive_force_init 1 \
-      -registry $REG_FILE \
-      -results_dir $OUT_DIR \
-      -species $SPECIES \
-      ${REPEAT_MODELLER_OPTIONS} \
-      -do_clustering 1 \
-      2> $OUT_DIR/init.stderr \
-      1> $OUT_DIR/init.stdout
-    tail $OUT_DIR/init.stderr $OUT_DIR/init.stdout
-
-    local SYNC_CMD=$(cat $OUT_DIR/init.stdout | grep -- -sync'$' | perl -pe 's/^\s*//; s/"//g')
-    local LOOP_CMD=$(cat $OUT_DIR/init.stdout | grep -- -loop | perl -pe 's/^\s*//; s/\s*#.*$//; s/"//g')
-
-    echo -n > $OUT_DIR/_continue_pipeline
-    echo "pushd $OUT_DIR" >> $OUT_DIR/_continue_pipeline
-    echo "$SYNC_CMD" >> $OUT_DIR/_continue_pipeline
-    echo "$LOOP_CMD" >> $OUT_DIR/_continue_pipeline
-    echo "nonref_unset_toplevel $CMD $DBNAME" >> $OUT_DIR/_continue_pipeline
-    echo "popd" >> $OUT_DIR/_continue_pipeline
-    echo "touch $DONE_TAGS_DIR/${DONE_TAG}" >> $OUT_DIR/_continue_pipeline
-    echo "find $OUT_DIR/work -maxdepth 2 -type d -name 'RM_*' |
-      xargs -r -n 1 -I XXX rm -rf XXX" >> $OUT_DIR/_continue_pipeline
-
-    echo Running pipeline...  >> /dev/stderr
-    echo See $OUT_DIR/_continue_pipeline if failed...  >> /dev/stderr
-    cat $OUT_DIR/_continue_pipeline >> /dev/stderr
-
-    $SYNC_CMD \
-      2> $OUT_DIR/sync.stderr \
-      1> $OUT_DIR/sync.stdout
-    tail $OUT_DIR/sync.stderr $OUT_DIR/sync.stdout
-
-    $LOOP_CMD \
-      2> $OUT_DIR/loop.stderr \
-      1> $OUT_DIR/loop.stdout
-    tail $OUT_DIR/loop.stderr $OUT_DIR/loop.stdout
-
-    nonref_unset_toplevel $CMD $DBNAME
-
-    popd
-    touch_done "$DONE_TAG"
-
-    # clean up
-    (
-      find $OUT_DIR/work -maxdepth 2 -type d -name 'RM_*' |
-        xargs -r -n 1 -I XXX rm -rf XXX
-    ) || true
-  fi
-
-}
-
 function fasta2sl () {
   awk -F "\t" '/^>/ {printf "\n%s\t", $1} !/>/ {printf "%s", $1} END {print ""}' |
     tail -n +2
 }
 
-function filter_repeat_library () {
-  local LIB_IN="$1"
-  local REPBASE_FILE="$2"
-  local PEP_FILE="$3"
-  local RNA_FILE="$4"
-  local OUT_NAME="$5"
-  local OUT_DIR="$6"
-  local CONVERT_PEP_TO_RNA_EXCLUDE_PAT="$7"
-
-  local DONE_TAG='_filter_repeat_library'
-  if ! check_done "$DONE_TAG"; then
-    echo "cleaning repeat library $LIB_IN using peptides $PEP_FILE and transcripts $RNA_FILE" >> /dev/stderr
-
-    # convert simple
-    # perl -pe 's/-P(\w)$/-R$1/'
-    # or get old pep id based on a new one ie
-    if [ -z "$CONVERT_PEP_TO_RNA_EXCLUDE_PAT" ]; then
-      CONVERT_PEP_TO_RNA_EXCLUDE_PAT=cat
-    fi
-
-    mkdir -p $OUT_DIR/filtering
-    local WD=$OUT_DIR/filtering
-
-    # blast proteins against giriRepbase
-    makeblastdb -in $REPBASE_FILE -dbtype nucl -input_type fasta -out $WD/repbase.db
-    gzcat_or_cat $PEP_FILE |
-      tblastn -query - \
-      -db $WD/repbase.db \
-      -evalue 1e-5 \
-      -culling_limit 2 \
-      -max_target_seqs 10 \
-      -outfmt '6 qseqid staxids bitscore std sscinames sskingdoms stitle' \
-      -num_threads 4 \
-      -out $WD/pep_vs_repbase.blast_res \
-      > $WD/pep_vs_repbase.stdout \
-      2> $WD/pep_vs_repbase.stderr
-    # get peptides that have hits
-    cut -f 1 $WD/pep_vs_repbase.blast_res |
-      sort | uniq |
-      $CONVERT_PEP_TO_RNA_EXCLUDE_PAT > $WD/rna.exclude.pat
-
-
-    # filter out these hits from transcriptome
-    gzcat_or_cat $RNA_FILE |
-      fasta2sl |
-      grep -vwFf $WD/rna.exclude.pat |
-      perl -pe 's/\t/\n/g' > $WD/rna_clean.fa
-
-    # blast new repeats against transcriptome
-    makeblastdb -in $WD/rna_clean.fa -dbtype nucl -out $WD/rna_clean.db
-    gzcat_or_cat $LIB_IN |
-      blastn -task megablast \
-        -query - \
-        -db $WD/rna_clean.db \
-        -outfmt '6 qseqid staxids bitscore std sscinames sskingdoms stitle' \
-        -max_target_seqs 25 \
-        -culling_limit 2 \
-        -num_threads 4 \
-        -evalue 1e-10 \
-        -out $WD/lib_vs_cleantr.blast_res \
-        > $WD/lib_vs_cleantr.stdout \
-        2> $WD/lib_vs_cleantr.stderr
-    # get repeats, hitting filtered transcriptome
-    cut -f 1 $WD/lib_vs_cleantr.blast_res |
-      sort | uniq > $WD/lib.exclude.pat
-
-    # finally clean library
-    gzcat_or_cat $LIB_IN |
-      fasta2sl |
-      grep -vwFf $WD/lib.exclude.pat |
-      perl -pe 's/\t/\n/g' > $OUT_DIR/$OUT_NAME
-
-    echo filtering done >> /dev/stderr
-    grep -c '>' $LIB_IN $OUT_DIR/$OUT_NAME >> /dev/stderr
-
-    touch_done "$DONE_TAG"
-  fi
+function parse_mysql_detail () {
+  local DETAILS="$1"
+  local KEY="$2"
+  printf '%s\n' "$DETAILS" | sed -nE "s/.*--${KEY}=([^[:space:]]+).*/\1/p" | head -n 1
 }
 
-function run_repeat_masking () {
+function yaml_quote () {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"
+}
+
+function write_yaml_value () {
+  printf '%s: %s\n' "$1" "$(yaml_quote "$2")" >> "$3"
+}
+
+function write_yaml_number () {
+  printf '%s: %s\n' "$1" "$2" >> "$3"
+}
+
+function run_genomio_nextflow () {
+  local PIPELINE="$1"
+  local PIPELINE_DIR="$2"
+  local PARAMS_FILE="$3"
+  local SCRIPTS="$4"
+
+  mkdir -p "$PIPELINE_DIR/work" "$PIPELINE_DIR/results"
+  (
+    cd "$PIPELINE_DIR"
+    nextflow run "$SCRIPTS/$PIPELINE" \
+      -profile slurm \
+      -params-file "$PARAMS_FILE" \
+      -work-dir "$PIPELINE_DIR/work" \
+      -resume
+  )
+}
+
+function append_json_paths () {
+  local MANIFEST="$1"
+  local SOURCE_DIR="$2"
+  shift 2
+
+  while IFS= read -r -d '' json_file; do
+    realpath --relative-to="$(dirname "$MANIFEST")" "$json_file" >> "$MANIFEST"
+  done < <(find "$SOURCE_DIR" -type f \( "$@" \) -print0 | sort -z)
+}
+
+function run_genomio_repeat_masking () {
   local CMD="$1"
-  local DNMAME="$2"
-  local SPECIES="$3"
-  local REP_LIB="$4"
-  local OUT_DIR="$5"
-  local REPBASE_SPECIES_NAME="$6"
-  local META_RAW="$7"
+  local PROD_SERVER="$2"
+  local DBNAME="$3"
+  local META_FILE="$4"
+  local META_FILE_RAW="$5"
+  local ASM_DIR="$6"
+  local ENS_PROD_DIR="$7"
+  local SCRIPTS="$8"
+  local PIPELINE_OUT_DIR="$9"
+  local PROD_DBNAME="${10}"
 
-  local DONE_TAG='_run_repeat_masking'
-  if ! check_done "$DONE_TAG"; then
-    echo "running repeat masking on $DBNAME" >> /dev/stderr
-    echo "using repeatmasker_repbase_species '$REPBASE_SPECIES_NAME'" >> /dev/stderr
+  local DUMP_TR_DIR="$PIPELINE_OUT_DIR/repeat_lib/tr_tr"
+  dump_translations "$CMD" "$DBNAME" "$DUMP_TR_DIR" \
+    "$ENS_PROD_DIR" transcript _genomio
 
-    [ -d ${OUT_DIR}.old ] && rm -rf ${OUT_DIR}.old
-    [ -d ${OUT_DIR} ] && mv ${OUT_DIR} ${OUT_DIR}.old
+  local GENOME_FASTA
+  GENOME_FASTA="$(get_meta_conf "$META_FILE" FNA_FILE)"
+  case "$GENOME_FASTA" in
+    /*) ;;
+    *) GENOME_FASTA="$ASM_DIR/$GENOME_FASTA" ;;
+  esac
+  local TRANSCRIPTS_FASTA="$DUMP_TR_DIR/tr.fna"
+  local PROTEINS_FASTA="$DUMP_TR_DIR/pep.faa"
+  local TAXON_ID
+  TAXON_ID="$(get_meta_str "$META_FILE" 'species.taxonomy_id')"
+  local GFF_FILE
+  GFF_FILE="$(get_meta_conf "$META_FILE" GFF_FILE)"
 
-    mkdir -p $OUT_DIR
-    mkdir -p $OUT_DIR/reports
-
-    pushd $OUT_DIR
-
-    nonref_set_toplevel $CMD $DBNAME
-
-    # RepeatModeller
-    local REG_FILE=$OUT_DIR/prereqs/reg.conf
-    gen_one_db_reg_conf $CMD $DBNAME $SPECIES $REG_FILE
-
-    local REP_LIB_OPT="-repeatmasker_library ${SPECIES}=${REP_LIB}"
-    if [ "$REP_LIB" = "NO" ]; then
-      REP_LIB_OPT=
-    fi
-
-    DNA_FEATURES_OPTIONS="$(get_meta_conf_interp $META_RAW 'DNA_FEATURES_OPTIONS')"
-
-    local SPECIES_TAG=$(echo $SPECIES | perl -pe 's/^([^_]{3})[^_]+(?:_([^_]{3}))?.*(_[^_]+)$/$1_$2$3/')
-
-    init_pipeline.pl Bio::EnsEMBL::EGPipeline::PipeConfig::DNAFeatures_conf \
-      $($CMD details script) \
-      -registry $REG_FILE \
-      -production_db "$($PROD_SERVER details url)""$PROD_DBNAME" \
-      -hive_force_init 1\
-      -pipeline_tag "_${SPECIES_TAG}" \
-      -pipeline_dir $OUT_DIR \
-      -report_dir $OUT_DIR/reports \
-      -species $SPECIES \
-      -redatrepeatmasker 0 \
-      -always_use_repbase 1 \
-      -repeatmasker_timer '10H' \
-      -repeatmasker_resource_class 32Gb_mem \
-      $REP_LIB_OPT \
-      -repeatmasker_repbase_species "$REPBASE_SPECIES_NAME" \
-      -max_seq_length 300000 \
-      -trf_resource_class 32Gb_mem \
-      -splitdump_resource_class 32Gb_mem \
-      ${DNA_FEATURES_OPTIONS} \
-      2> $OUT_DIR/init.stderr \
-      1> $OUT_DIR/init.stdout
-    tail $OUT_DIR/init.stderr $OUT_DIR/init.stdout
-
-    local SYNC_CMD=$(cat $OUT_DIR/init.stdout | grep -- -sync'$' | perl -pe 's/^\s*//; s/"//g')
-    local LOOP_CMD=$(cat $OUT_DIR/init.stdout | grep -- -loop | perl -pe 's/^\s*//; s/\s*#.*$//; s/"//g')
-
-    # using chunking for trf by default
-    export DNA_FEATURES_TRF_SPLIT_SPLITTER_CHUNK_SIZE=10_000_000
-    if [ -z "$DNA_FEATURES_TRF_SPLIT_TRF_EXE" ]; then
-      export DNA_FEATURES_TRF_SPLIT_TRF_EXE=trf
-    fi
-    local EHIVE_URL="$(echo $SYNC_CMD | cut -f 3 -d ' ')"
-    tweak_pipeline.pl -url "$EHIVE_URL" \
-      -tweak 'analysis[TRF].param[parameters_hash]={program=>"'${ENSEMBL_ROOT_DIR}'/ensembl-genomio/scripts/trf_split_run.bash"}'
-
-    echo -n > $OUT_DIR/_continue_pipeline
-
-    echo "pushd $OUT_DIR" >> $OUT_DIR/_continue_pipeline
-    echo "export DNA_FEATURES_TRF_SPLIT_SPLITTER_CHUNK_SIZE=10_000_000" >> $OUT_DIR/_continue_pipeline
-    echo "$SYNC_CMD" >> $OUT_DIR/_continue_pipeline
-    echo "$LOOP_CMD" >> $OUT_DIR/_continue_pipeline
-    echo "clean_neg_start_repeats $CMD $DBNAME" >> $OUT_DIR/_continue_pipeline
-    echo "nonref_unset_toplevel $CMD $DBNAME" >> $OUT_DIR/_continue_pipeline
-    echo "popd" >> $OUT_DIR/_continue_pipeline
-    echo "touch $DONE_TAGS_DIR/${DONE_TAG}" >> $OUT_DIR/_continue_pipeline
-
-    echo Running pipeline...  >> /dev/stderr
-    echo See $OUT_DIR/_continue_pipeline if failed...  >> /dev/stderr
-    cat $OUT_DIR/_continue_pipeline >> /dev/stderr
-
-    $SYNC_CMD \
-      2> $OUT_DIR/sync.stderr \
-      1> $OUT_DIR/sync.stdout
-    tail $OUT_DIR/sync.stderr $OUT_DIR/sync.stdout
-
-    $LOOP_CMD \
-      2> $OUT_DIR/loop.stderr \
-      1> $OUT_DIR/loop.stdout || true
-    tail $OUT_DIR/loop.stderr $OUT_DIR/loop.stdout
-
-    local DNA_FEATURES_FORGIVE_REPEAT_MASKER="$(get_meta_conf $META_RAW 'DNA_FEATURES_FORGIVE_REPEAT_MASKER')"
-    if [ -n "$DNA_FEATURES_FORGIVE_REPEAT_MASKER" -a "x$DNA_FEATURES_FORGIVE_REPEAT_MASKER" != "xNO" ]; then
-      beekeeper.pl -url "$EHIVE_URL" -analyses_pattern RepeatMasker -forgive_failed_jobs \
-        2>> $OUT_DIR/loop.stderr \
-        1>> $OUT_DIR/loop.stdout
-      tail $OUT_DIR/loop.stderr $OUT_DIR/loop.stdout
-    fi
-
-    $LOOP_CMD \
-      2>> $OUT_DIR/loop.stderr \
-      1>> $OUT_DIR/loop.stdout
-    tail $OUT_DIR/loop.stderr $OUT_DIR/loop.stdout
-    echo 'update meta set species_id = 1 where meta_key = "repeat.analysis" and species_id is null' | $CMD -D "$DBNAME"
-
-    clean_neg_start_repeats $CMD $DBNAME
-
-    nonref_unset_toplevel $CMD $DBNAME
-
-    popd
-    touch_done "$DONE_TAG"
+  local TRACE_ENABLED=NO
+  [[ "$-" == *x* ]] && TRACE_ENABLED=YES
+  set +x
+  local CORE_MYSQL_DETAILS
+  local PROD_MYSQL_DETAILS
+  local CORE_HOST
+  local CORE_PORT
+  local CORE_USER
+  local PROD_HOST
+  local PROD_PORT
+  local PROD_USER
+  CORE_MYSQL_DETAILS=$("$CMD" details mysql)
+  PROD_MYSQL_DETAILS=$("$PROD_SERVER" details mysql)
+  CORE_HOST=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" host)
+  CORE_PORT=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" port)
+  CORE_USER=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" user)
+  PROD_HOST=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" host)
+  PROD_PORT=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" port)
+  PROD_USER=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" user)
+  if [[ "$CORE_MYSQL_DETAILS" != *" --password="* ]]; then
+    echo "core database details do not contain --password" >> /dev/stderr
+    exit 1
   fi
+  local details="$CORE_MYSQL_DETAILS"
+  nextflow secrets set CORE_DB_PASSWORD "${details#* --password=}"
+  unset details CORE_MYSQL_DETAILS PROD_MYSQL_DETAILS
+  if [ "$TRACE_ENABLED" = YES ]; then
+    set -x
+  fi
+
+  local REPEATMASKER_DIR="$PIPELINE_OUT_DIR/genomio-repeatmasker"
+  local TRF_DIR="$PIPELINE_OUT_DIR/genomio-trf"
+  local RED_DIR="$PIPELINE_OUT_DIR/genomio-red"
+  local LOAD_FEATURES_DIR="$PIPELINE_OUT_DIR/genomio-load-features"
+  mkdir -p "$REPEATMASKER_DIR" "$TRF_DIR" "$RED_DIR" "$LOAD_FEATURES_DIR"
+
+  local REPEATMASKER_PARAMS="$REPEATMASKER_DIR/params.yaml"
+  : > "$REPEATMASKER_PARAMS"
+  write_yaml_value genome_fasta "$GENOME_FASTA" "$REPEATMASKER_PARAMS"
+  write_yaml_value transcripts_fasta "$TRANSCRIPTS_FASTA" "$REPEATMASKER_PARAMS"
+  write_yaml_value proteins_fasta "$PROTEINS_FASTA" "$REPEATMASKER_PARAMS"
+  write_yaml_value outdir "$REPEATMASKER_DIR/results" "$REPEATMASKER_PARAMS"
+  printf 'run_repbase: true\n' >> "$REPEATMASKER_PARAMS"
+  write_yaml_number taxon_id "$TAXON_ID" "$REPEATMASKER_PARAMS"
+  write_yaml_value prod_host "$PROD_HOST" "$REPEATMASKER_PARAMS"
+  write_yaml_number prod_port "$PROD_PORT" "$REPEATMASKER_PARAMS"
+  write_yaml_value prod_user "$PROD_USER" "$REPEATMASKER_PARAMS"
+  write_yaml_value prod_database "$PROD_DBNAME" "$REPEATMASKER_PARAMS"
+
+  local DISABLE_REPBASE_NAME_UPCAST
+  DISABLE_REPBASE_NAME_UPCAST="$(get_meta_conf "$META_FILE_RAW" DISABLE_REPBASE_NAME_UPCAST)"
+  case "${DISABLE_REPBASE_NAME_UPCAST^^}" in
+    YES|1|TRUE)
+      printf 'repbase_upcast: false\n' >> "$REPEATMASKER_PARAMS"
+      ;;
+  esac
+
+  local REPBASE_FILTER
+  REPBASE_FILTER="$(get_meta_conf "$META_FILE_RAW" REPBASE_FILTER)"
+  if [ -z "$GFF_FILE" ]; then
+    REPBASE_FILTER='NO'
+  fi
+  case "${REPBASE_FILTER^^}" in
+    NO|0|FALSE)
+      printf 'filter_custom_library: false\n' >> "$REPEATMASKER_PARAMS"
+      ;;
+  esac
+
+  export REPBASE_QUERY_UTIL_DIR="${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}"
+  run_genomio_nextflow genomio-repeatmasker "$REPEATMASKER_DIR" \
+    "$REPEATMASKER_PARAMS" "$SCRIPTS"
+
+  local TRF_PARAMS="$TRF_DIR/params.yaml"
+  : > "$TRF_PARAMS"
+  write_yaml_value fasta "$GENOME_FASTA" "$TRF_PARAMS"
+  write_yaml_value outdir "$TRF_DIR/results" "$TRF_PARAMS"
+  write_yaml_value prod_host "$PROD_HOST" "$TRF_PARAMS"
+  write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
+  write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
+  write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
+  run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$SCRIPTS"
+
+  local DISABLE_RED
+  DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
+  local RUN_RED=YES
+  case "${DISABLE_RED^^}" in
+    YES|1|TRUE) RUN_RED=NO ;;
+  esac
+  if [ "$RUN_RED" = YES ]; then
+    local RED_PARAMS="$RED_DIR/params.yaml"
+    : > "$RED_PARAMS"
+    write_yaml_value fasta "$GENOME_FASTA" "$RED_PARAMS"
+    write_yaml_value outdir "$RED_DIR/results" "$RED_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$RED_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$RED_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$RED_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$RED_PARAMS"
+    run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS" "$SCRIPTS"
+  fi
+
+  local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
+  : > "$JSON_MANIFEST"
+  append_json_paths "$JSON_MANIFEST" "$REPEATMASKER_DIR/results" \
+    -name '*.repeatmask_customlib.json' -o -name '*.repeatmask_repbase.json'
+  append_json_paths "$JSON_MANIFEST" "$TRF_DIR/results" -name '*.trf.json'
+  if [ "$RUN_RED" = YES ]; then
+    append_json_paths "$JSON_MANIFEST" "$RED_DIR/results" -name '*.repeatdetector.json'
+  fi
+  if [ ! -s "$JSON_MANIFEST" ]; then
+    echo "no Genomio feature JSON files were found for $DBNAME" >> /dev/stderr
+    exit 1
+  fi
+
+  local LOAD_FEATURES_PARAMS="$LOAD_FEATURES_DIR/params.yaml"
+  : > "$LOAD_FEATURES_PARAMS"
+  write_yaml_value json_manifest "$JSON_MANIFEST" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value outdir "$LOAD_FEATURES_DIR/results" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value core_host "$CORE_HOST" "$LOAD_FEATURES_PARAMS"
+  write_yaml_number core_port "$CORE_PORT" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value core_user "$CORE_USER" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value core_database "$DBNAME" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value prod_host "$PROD_HOST" "$LOAD_FEATURES_PARAMS"
+  write_yaml_number prod_port "$PROD_PORT" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
+  write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
+  run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
+    "$LOAD_FEATURES_PARAMS" "$SCRIPTS"
 }
 
 function run_core_stats () {
@@ -3801,48 +3726,6 @@ function run_new_loader () {
     if [ "$failed_jobs" -gt "0" ]; then
       echo $failed_jobs failed jobs in loader... >> /dev/stderr
       false
-    fi
-
-    touch_done "$DONE_TAG"
-  fi
-}
-
-function get_repbase_lib () {
-  local SPECIES="$1"
-  local CMD="$2"
-  local DBNAME="$3"
-  local OUT_DIR="$4"
-  local TAG="$5"
-
-  local REPUTIL="perl $REPUTIL_PATH/queryRepeatDatabase.pl"
-
-  local DONE_TAG='_get_repbase'"$TAG"
-  if ! check_done "$DONE_TAG"; then
-    echo "getting data from repeatmasker libs for species ${SPECIES}..." >> /dev/stderr
-    mkdir -p $OUT_DIR
-
-    echo $SPECIES |  perl -pe 's/[ _]+/_/g' > $OUT_DIR/name_set.pre
-    $CMD -D $DBNAME \
-      -Ne 'select meta_value from meta where meta_key = "species.classification" order by meta_id' |
-      perl -pe 's/[ _]+/_/g' >> $OUT_DIR/name_set.pre
-
-    local name=
-    for name in $(cat $OUT_DIR/name_set.pre | perl -pe 's/^\s*//; s/\s*$/\n/; s/ /_/g'); do
-      local repname="$(echo $name | perl -pe 's/_/ /g' )"
-      echo getting RepBase data for "'$repname'" >> /dev/stderr
-      $REPUTIL -species "$repname" > $OUT_DIR/repbase.lib 2> $OUT_DIR/err.log
-      local repcnt=$(grep -c '>' $OUT_DIR/repbase.lib)
-      if [ "$repcnt" -gt 0 ]; then
-        break
-      fi
-      echo failed to get RepBase data for "'$repname'" >> /dev/stderr
-      name=
-      rm -f $OUT_DIR/repbase.lib
-    done
-    if [ -n "$name" ]; then
-      echo "$name" > $OUT_DIR/_repbase_species_name
-    else
-      echo $SPECIES | perl -pe 's/[ _]+/_/g' > $OUT_DIR/_repbase_species_name
     fi
 
     touch_done "$DONE_TAG"
