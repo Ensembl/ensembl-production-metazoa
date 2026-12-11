@@ -1683,17 +1683,19 @@ function run_genomio_nextflow () {
   local PIPELINE="$1"
   local PIPELINE_DIR="$2"
   local PARAMS_FILE="$3"
-  local DATA_DIR="$4"
-  local WORK_DIR="$DATA_DIR/pipeline_out/repeatmasking/$PIPELINE"
+  local WORK_DIR="$PIPELINE_DIR/work"
 
   mkdir -p "$WORK_DIR" "$PIPELINE_DIR/results"
   (
-    pushd "$PIPELINE_DIR"
+    pushd "$PIPELINE_DIR" || exit $?
     nextflow run "$ENSEMBL_ROOT_DIR/$PIPELINE/main.nf" \
+      -ansi-log false \
       -profile slurm \
       -params-file "$PARAMS_FILE" \
       -work-dir "$WORK_DIR" \
-      -resume
+      --email "$USER@ebi.ac.uk" \
+      --email_on_fail "$USER@ebi.ac.uk" \
+      -resume || exit $?
     popd
   )
 }
@@ -1721,150 +1723,154 @@ function run_genomio_repeat_masking () {
 
   local PIPELINE_OUT_DIR="$DATA_DIR/data/pipeline_out"
 
-  local DUMP_TR_DIR="$PIPELINE_OUT_DIR/repeat_lib/tr_tr"
-  dump_translations "$CMD" "$DBNAME" "$DUMP_TR_DIR" \
-    "$ENS_PROD_DIR" transcript _genomio
+  if ! check_done _repeat_features; then
 
-  local GENOME_FASTA
-  GENOME_FASTA="$(get_meta_conf "$META_FILE" FNA_FILE)"
-  case "$GENOME_FASTA" in
-    /*) ;;
-    *) GENOME_FASTA="$ASM_DIR/$GENOME_FASTA" ;;
-  esac
-  local TRANSCRIPTS_FASTA="$DUMP_TR_DIR/tr.fna"
-  local PROTEINS_FASTA="$DUMP_TR_DIR/pep.faa"
-  local TAXON_ID
-  TAXON_ID="$(get_meta_conf "$META_FILE" TAXON_ID)"
-  local GFF_FILE
-  GFF_FILE="$(get_meta_conf "$META_FILE" GFF_FILE)"
+    local DUMP_TR_DIR="$PIPELINE_OUT_DIR/repeat_lib/tr_tr"
+    dump_translations "$CMD" "$DBNAME" "$DUMP_TR_DIR" \
+        "$ENS_PROD_DIR" transcript _genomio
 
-  local TRACE_ENABLED=NO
-  [[ "$-" == *x* ]] && TRACE_ENABLED=YES
-  set +x
-  local CORE_MYSQL_DETAILS
-  local PROD_MYSQL_DETAILS
-  local CORE_HOST
-  local CORE_PORT
-  local CORE_USER
-  local PROD_HOST
-  local PROD_PORT
-  local PROD_USER
-  CORE_MYSQL_DETAILS=$("$CMD"-w details mysql)
-  PROD_MYSQL_DETAILS=$("$PROD_SERVER" details mysql)
-  CORE_HOST=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" host)
-  CORE_PORT=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" port)
-  CORE_USER=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" user)
-  PROD_HOST=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" host)
-  PROD_PORT=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" port)
-  PROD_USER=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" user)
-  if [[ "$CORE_MYSQL_DETAILS" != *" --password="* ]]; then
-    echo "core database details do not contain --password" >> /dev/stderr
-    exit 1
+    local GENOME_FASTA
+    GENOME_FASTA="$(get_meta_conf "$META_FILE" FNA_FILE)"
+    case "$GENOME_FASTA" in
+        /*) ;;
+        *) GENOME_FASTA="$ASM_DIR/$GENOME_FASTA" ;;
+    esac
+    local TRANSCRIPTS_FASTA="$DUMP_TR_DIR/tr.fna"
+    local PROTEINS_FASTA="$DUMP_TR_DIR/pep.faa"
+    local TAXON_ID
+    TAXON_ID="$(get_meta_conf "$META_FILE" TAXON_ID)"
+    local GFF_FILE
+    GFF_FILE="$(get_meta_conf "$META_FILE" GFF_FILE)"
+
+    local TRACE_ENABLED=NO
+    [[ "$-" == *x* ]] && TRACE_ENABLED=YES
+    set +x
+    local CORE_MYSQL_DETAILS
+    local PROD_MYSQL_DETAILS
+    local CORE_HOST
+    local CORE_PORT
+    local CORE_USER
+    local PROD_HOST
+    local PROD_PORT
+    local PROD_USER
+    CORE_MYSQL_DETAILS=$("$CMD"-w details mysql)
+    PROD_MYSQL_DETAILS=$("$PROD_SERVER" details mysql)
+    CORE_HOST=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" host)
+    CORE_PORT=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" port)
+    CORE_USER=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" user)
+    PROD_HOST=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" host)
+    PROD_PORT=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" port)
+    PROD_USER=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" user)
+    if [[ "$CORE_MYSQL_DETAILS" != *" --password="* ]]; then
+        echo "core database details do not contain --password" >> /dev/stderr
+        exit 1
+    fi
+    local details="$CORE_MYSQL_DETAILS"
+    nextflow secrets set CORE_DB_PASSWORD "${details#* --password=}"
+    unset details CORE_MYSQL_DETAILS PROD_MYSQL_DETAILS
+    if [ "$TRACE_ENABLED" = YES ]; then
+        set -x
+    fi
+
+    local REPEATMASKER_DIR="$PIPELINE_OUT_DIR/genomio-repeatmasker"
+    local TRF_DIR="$PIPELINE_OUT_DIR/genomio-trf"
+    local RED_DIR="$PIPELINE_OUT_DIR/genomio-red"
+    local LOAD_FEATURES_DIR="$PIPELINE_OUT_DIR/genomio-load-features"
+    mkdir -p "$REPEATMASKER_DIR" "$TRF_DIR" "$RED_DIR" "$LOAD_FEATURES_DIR"
+
+    local REPEATMASKER_PARAMS="$REPEATMASKER_DIR/params.yaml"
+    : > "$REPEATMASKER_PARAMS"
+    write_yaml_value genome_fasta "$GENOME_FASTA" "$REPEATMASKER_PARAMS"
+    write_yaml_value transcripts_fasta "$TRANSCRIPTS_FASTA" "$REPEATMASKER_PARAMS"
+    write_yaml_value proteins_fasta "$PROTEINS_FASTA" "$REPEATMASKER_PARAMS"
+    write_yaml_value outdir "$REPEATMASKER_DIR/results" "$REPEATMASKER_PARAMS"
+    printf 'run_repbase: true\n' >> "$REPEATMASKER_PARAMS"
+    write_yaml_number taxon_id "$TAXON_ID" "$REPEATMASKER_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$REPEATMASKER_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$REPEATMASKER_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$REPEATMASKER_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$REPEATMASKER_PARAMS"
+
+    local DISABLE_REPBASE_NAME_UPCAST
+    DISABLE_REPBASE_NAME_UPCAST="$(get_meta_conf "$META_FILE_RAW" DISABLE_REPBASE_NAME_UPCAST)"
+    case "${DISABLE_REPBASE_NAME_UPCAST^^}" in
+        YES|1|TRUE)
+        printf 'repbase_upcast: false\n' >> "$REPEATMASKER_PARAMS"
+        ;;
+    esac
+
+    local REPBASE_FILTER
+    REPBASE_FILTER="$(get_meta_conf "$META_FILE_RAW" REPBASE_FILTER)"
+    if [ -z "$GFF_FILE" ]; then
+        REPBASE_FILTER='NO'
+    fi
+    case "${REPBASE_FILTER^^}" in
+        NO|0|FALSE)
+        printf 'filter_custom_library: false\n' >> "$REPEATMASKER_PARAMS"
+        ;;
+    esac
+
+    export REPBASE_QUERY_UTIL_DIR="${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}"
+    run_genomio_nextflow genomio-repeatmasker "$REPEATMASKER_DIR" \
+        "$REPEATMASKER_PARAMS"
+
+    local TRF_PARAMS="$TRF_DIR/params.yaml"
+    : > "$TRF_PARAMS"
+    write_yaml_value fasta "$GENOME_FASTA" "$TRF_PARAMS"
+    write_yaml_value outdir "$TRF_DIR/results" "$TRF_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$TRF_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
+    run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS"
+
+    local DISABLE_RED
+    DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
+    local RUN_RED=YES
+    case "${DISABLE_RED^^}" in
+        YES|1|TRUE) RUN_RED=NO ;;
+    esac
+    if [ "$RUN_RED" = YES ]; then
+        local RED_PARAMS="$RED_DIR/params.yaml"
+        : > "$RED_PARAMS"
+        write_yaml_value fasta "$GENOME_FASTA" "$RED_PARAMS"
+        write_yaml_value outdir "$RED_DIR/results" "$RED_PARAMS"
+        write_yaml_value prod_host "$PROD_HOST" "$RED_PARAMS"
+        write_yaml_number prod_port "$PROD_PORT" "$RED_PARAMS"
+        write_yaml_value prod_user "$PROD_USER" "$RED_PARAMS"
+        write_yaml_value prod_database "$PROD_DBNAME" "$RED_PARAMS"
+        run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS"
+    fi
+
+    local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
+    : > "$JSON_MANIFEST"
+    append_json_paths "$JSON_MANIFEST" "$REPEATMASKER_DIR/results" \
+        -name '*.repeatmask_customlib.json' -o -name '*.repeatmask_repbase.json'
+    append_json_paths "$JSON_MANIFEST" "$TRF_DIR/results" -name '*.trf.json'
+    if [ "$RUN_RED" = YES ]; then
+        append_json_paths "$JSON_MANIFEST" "$RED_DIR/results" -name '*.repeatdetector.json'
+    fi
+    if [ ! -s "$JSON_MANIFEST" ]; then
+        echo "no Genomio feature JSON files were found for $DBNAME" >> /dev/stderr
+        exit 1
+    fi
+
+    local LOAD_FEATURES_PARAMS="$LOAD_FEATURES_DIR/params.yaml"
+    : > "$LOAD_FEATURES_PARAMS"
+    write_yaml_value json_manifest "$JSON_MANIFEST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value outdir "$LOAD_FEATURES_DIR/results" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_host "$CORE_HOST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_number core_port "$CORE_PORT" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_user "$CORE_USER" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_database "$DBNAME" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
+    run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
+        "$LOAD_FEATURES_PARAMS"
+    touch_done _repeat_features
   fi
-  local details="$CORE_MYSQL_DETAILS"
-  nextflow secrets set CORE_DB_PASSWORD "${details#* --password=}"
-  unset details CORE_MYSQL_DETAILS PROD_MYSQL_DETAILS
-  if [ "$TRACE_ENABLED" = YES ]; then
-    set -x
-  fi
-
-  local REPEATMASKER_DIR="$PIPELINE_OUT_DIR/genomio-repeatmasker"
-  local TRF_DIR="$PIPELINE_OUT_DIR/genomio-trf"
-  local RED_DIR="$PIPELINE_OUT_DIR/genomio-red"
-  local LOAD_FEATURES_DIR="$PIPELINE_OUT_DIR/genomio-load-features"
-  mkdir -p "$REPEATMASKER_DIR" "$TRF_DIR" "$RED_DIR" "$LOAD_FEATURES_DIR"
-
-  local REPEATMASKER_PARAMS="$REPEATMASKER_DIR/params.yaml"
-  : > "$REPEATMASKER_PARAMS"
-  write_yaml_value genome_fasta "$GENOME_FASTA" "$REPEATMASKER_PARAMS"
-  write_yaml_value transcripts_fasta "$TRANSCRIPTS_FASTA" "$REPEATMASKER_PARAMS"
-  write_yaml_value proteins_fasta "$PROTEINS_FASTA" "$REPEATMASKER_PARAMS"
-  write_yaml_value outdir "$REPEATMASKER_DIR/results" "$REPEATMASKER_PARAMS"
-  printf 'run_repbase: true\n' >> "$REPEATMASKER_PARAMS"
-  write_yaml_number taxon_id "$TAXON_ID" "$REPEATMASKER_PARAMS"
-  write_yaml_value prod_host "$PROD_HOST" "$REPEATMASKER_PARAMS"
-  write_yaml_number prod_port "$PROD_PORT" "$REPEATMASKER_PARAMS"
-  write_yaml_value prod_user "$PROD_USER" "$REPEATMASKER_PARAMS"
-  write_yaml_value prod_database "$PROD_DBNAME" "$REPEATMASKER_PARAMS"
-
-  local DISABLE_REPBASE_NAME_UPCAST
-  DISABLE_REPBASE_NAME_UPCAST="$(get_meta_conf "$META_FILE_RAW" DISABLE_REPBASE_NAME_UPCAST)"
-  case "${DISABLE_REPBASE_NAME_UPCAST^^}" in
-    YES|1|TRUE)
-      printf 'repbase_upcast: false\n' >> "$REPEATMASKER_PARAMS"
-      ;;
-  esac
-
-  local REPBASE_FILTER
-  REPBASE_FILTER="$(get_meta_conf "$META_FILE_RAW" REPBASE_FILTER)"
-  if [ -z "$GFF_FILE" ]; then
-    REPBASE_FILTER='NO'
-  fi
-  case "${REPBASE_FILTER^^}" in
-    NO|0|FALSE)
-      printf 'filter_custom_library: false\n' >> "$REPEATMASKER_PARAMS"
-      ;;
-  esac
-
-  export REPBASE_QUERY_UTIL_DIR="${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}"
-  run_genomio_nextflow genomio-repeatmasker "$REPEATMASKER_DIR" \
-    "$REPEATMASKER_PARAMS" "$DATA_DIR"
-
-  local TRF_PARAMS="$TRF_DIR/params.yaml"
-  : > "$TRF_PARAMS"
-  write_yaml_value fasta "$GENOME_FASTA" "$TRF_PARAMS"
-  write_yaml_value outdir "$TRF_DIR/results" "$TRF_PARAMS"
-  write_yaml_value prod_host "$PROD_HOST" "$TRF_PARAMS"
-  write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
-  write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
-  write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
-  run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$DATA_DIR"
-
-  local DISABLE_RED
-  DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
-  local RUN_RED=YES
-  case "${DISABLE_RED^^}" in
-    YES|1|TRUE) RUN_RED=NO ;;
-  esac
-  if [ "$RUN_RED" = YES ]; then
-    local RED_PARAMS="$RED_DIR/params.yaml"
-    : > "$RED_PARAMS"
-    write_yaml_value fasta "$GENOME_FASTA" "$RED_PARAMS"
-    write_yaml_value outdir "$RED_DIR/results" "$RED_PARAMS"
-    write_yaml_value prod_host "$PROD_HOST" "$RED_PARAMS"
-    write_yaml_number prod_port "$PROD_PORT" "$RED_PARAMS"
-    write_yaml_value prod_user "$PROD_USER" "$RED_PARAMS"
-    write_yaml_value prod_database "$PROD_DBNAME" "$RED_PARAMS"
-    run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS" "$DATA_DIR"
-  fi
-
-  local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
-  : > "$JSON_MANIFEST"
-  append_json_paths "$JSON_MANIFEST" "$REPEATMASKER_DIR/results" \
-    -name '*.repeatmask_customlib.json' -o -name '*.repeatmask_repbase.json'
-  append_json_paths "$JSON_MANIFEST" "$TRF_DIR/results" -name '*.trf.json'
-  if [ "$RUN_RED" = YES ]; then
-    append_json_paths "$JSON_MANIFEST" "$RED_DIR/results" -name '*.repeatdetector.json'
-  fi
-  if [ ! -s "$JSON_MANIFEST" ]; then
-    echo "no Genomio feature JSON files were found for $DBNAME" >> /dev/stderr
-    exit 1
-  fi
-
-  local LOAD_FEATURES_PARAMS="$LOAD_FEATURES_DIR/params.yaml"
-  : > "$LOAD_FEATURES_PARAMS"
-  write_yaml_value json_manifest "$JSON_MANIFEST" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value outdir "$LOAD_FEATURES_DIR/results" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value core_host "$CORE_HOST" "$LOAD_FEATURES_PARAMS"
-  write_yaml_number core_port "$CORE_PORT" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value core_user "$CORE_USER" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value core_database "$DBNAME" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value prod_host "$PROD_HOST" "$LOAD_FEATURES_PARAMS"
-  write_yaml_number prod_port "$PROD_PORT" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
-  write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
-  run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
-    "$LOAD_FEATURES_PARAMS" "$DATA_DIR"
 }
 
 function run_core_stats () {
