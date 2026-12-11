@@ -1683,15 +1683,16 @@ function run_genomio_nextflow () {
   local PIPELINE="$1"
   local PIPELINE_DIR="$2"
   local PARAMS_FILE="$3"
-  local SCRIPTS="$4"
+  local DATA_DIR="$4"
+  local WORK_DIR="$DATA_DIR/pipeline_out/repeatmasking/$PIPELINE"
 
-  mkdir -p "$PIPELINE_DIR/work" "$PIPELINE_DIR/results"
+  mkdir -p "$WORK_DIR" "$PIPELINE_DIR/results"
   (
     cd "$PIPELINE_DIR"
-    nextflow run "$SCRIPTS/$PIPELINE" \
+    nextflow run "$ENSEMBL_ROOT_DIR/$PIPELINE/main.nf" \
       -profile slurm \
       -params-file "$PARAMS_FILE" \
-      -work-dir "$PIPELINE_DIR/work" \
+      -work-dir "$WORK_DIR" \
       -resume
   )
 }
@@ -1714,9 +1715,10 @@ function run_genomio_repeat_masking () {
   local META_FILE_RAW="$5"
   local ASM_DIR="$6"
   local ENS_PROD_DIR="$7"
-  local SCRIPTS="$8"
-  local PIPELINE_OUT_DIR="$9"
-  local PROD_DBNAME="${10}"
+  local DATA_DIR="$8"
+  local PROD_DBNAME="$9"
+
+  local PIPELINE_OUT_DIR="$DATA_DIR/data/pipeline_out"
 
   local DUMP_TR_DIR="$PIPELINE_OUT_DIR/repeat_lib/tr_tr"
   dump_translations "$CMD" "$DBNAME" "$DUMP_TR_DIR" \
@@ -1746,7 +1748,7 @@ function run_genomio_repeat_masking () {
   local PROD_HOST
   local PROD_PORT
   local PROD_USER
-  CORE_MYSQL_DETAILS=$("$CMD" details mysql)
+  CORE_MYSQL_DETAILS=$("$CMD"-w details mysql)
   PROD_MYSQL_DETAILS=$("$PROD_SERVER" details mysql)
   CORE_HOST=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" host)
   CORE_PORT=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" port)
@@ -1805,7 +1807,7 @@ function run_genomio_repeat_masking () {
 
   export REPBASE_QUERY_UTIL_DIR="${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}"
   run_genomio_nextflow genomio-repeatmasker "$REPEATMASKER_DIR" \
-    "$REPEATMASKER_PARAMS" "$SCRIPTS"
+    "$REPEATMASKER_PARAMS" "$DATA_DIR"
 
   local TRF_PARAMS="$TRF_DIR/params.yaml"
   : > "$TRF_PARAMS"
@@ -1815,7 +1817,7 @@ function run_genomio_repeat_masking () {
   write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
   write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
   write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
-  run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$SCRIPTS"
+  run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$DATA_DIR"
 
   local DISABLE_RED
   DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
@@ -1832,7 +1834,7 @@ function run_genomio_repeat_masking () {
     write_yaml_number prod_port "$PROD_PORT" "$RED_PARAMS"
     write_yaml_value prod_user "$PROD_USER" "$RED_PARAMS"
     write_yaml_value prod_database "$PROD_DBNAME" "$RED_PARAMS"
-    run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS" "$SCRIPTS"
+    run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS" "$DATA_DIR"
   fi
 
   local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
@@ -1861,7 +1863,7 @@ function run_genomio_repeat_masking () {
   write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
   write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
   run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
-    "$LOAD_FEATURES_PARAMS" "$SCRIPTS"
+    "$LOAD_FEATURES_PARAMS" "$DATA_DIR"
 }
 
 function run_core_stats () {

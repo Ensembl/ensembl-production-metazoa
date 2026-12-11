@@ -247,8 +247,7 @@ GFF_FILE=$(get_meta_conf $META_FILE 'GFF_FILE')
 
 run_genomio_repeat_masking "$CMD" "$PROD_SERVER" "$DBNAME" \
   "$META_FILE" "$META_FILE_RAW" "$ASM_DIR" \
-  "${SCRIPTS}/ensembl.prod.${ENS_VERSION}" "$SCRIPTS" \
-  "$PIPELINE_OUT_DIR" "$PROD_DBNAME"
+  "${SCRIPTS}/ensembl.prod.${ENS_VERSION}" "$DATA_DIR" "$PROD_DBNAME"
 backup_relink $DBNAME $CMD repeat_masking $DATA_DIR/bup
 
 
