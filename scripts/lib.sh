@@ -3895,6 +3895,7 @@ function run_dc () {
       -tag "Critical core datachecks for $SPECIES" \
       -email ${USER}@ebi.ac.uk \
       -old_server_uri $($CMD details url) \
+      -es_log_dir ${SCRATCH_HOME} \
       2> $OUT_DIR/init.stderr \
       1> $OUT_DIR/init.stdout
     tail $OUT_DIR/init.stderr $OUT_DIR/init.stdout
