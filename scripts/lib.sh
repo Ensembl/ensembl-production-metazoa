@@ -1734,7 +1734,7 @@ function run_genomio_repeat_masking () {
   local TRANSCRIPTS_FASTA="$DUMP_TR_DIR/tr.fna"
   local PROTEINS_FASTA="$DUMP_TR_DIR/pep.faa"
   local TAXON_ID
-  TAXON_ID="$(get_meta_str "$META_FILE" 'species.taxonomy_id')"
+  TAXON_ID="$(get_meta_conf "$META_FILE" TAXON_ID)"
   local GFF_FILE
   GFF_FILE="$(get_meta_conf "$META_FILE" GFF_FILE)"
 
