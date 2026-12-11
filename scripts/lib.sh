@@ -1688,12 +1688,13 @@ function run_genomio_nextflow () {
 
   mkdir -p "$WORK_DIR" "$PIPELINE_DIR/results"
   (
-    cd "$PIPELINE_DIR"
+    pushd "$PIPELINE_DIR"
     nextflow run "$ENSEMBL_ROOT_DIR/$PIPELINE/main.nf" \
       -profile slurm \
       -params-file "$PARAMS_FILE" \
       -work-dir "$WORK_DIR" \
       -resume
+    popd
   )
 }
 
