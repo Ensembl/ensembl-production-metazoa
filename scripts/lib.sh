@@ -1675,6 +1675,18 @@ function write_yaml_value () {
   printf '%s: %s\n' "$1" "$(yaml_quote "$2")" >> "$3"
 }
 
+function write_yaml_boolean () {
+  case "$2" in
+    true|false)
+      printf '%s: %s\n' "$1" "$2" >> "$3"
+      ;;
+    *)
+      echo "invalid YAML boolean for $1: $2" >> /dev/stderr
+      return 1
+      ;;
+  esac
+}
+
 function write_yaml_number () {
   printf '%s: %s\n' "$1" "$2" >> "$3"
 }
@@ -1875,6 +1887,7 @@ function run_genomio_repeat_masking () {
     local LOAD_FEATURES_PARAMS="$LOAD_FEATURES_DIR/params.yaml"
     : > "$LOAD_FEATURES_PARAMS"
     write_yaml_value json_manifest "$JSON_MANIFEST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_boolean skip_core_backup true "$LOAD_FEATURES_PARAMS"
     write_yaml_value outdir "$LOAD_FEATURES_DIR/results" "$LOAD_FEATURES_PARAMS"
     write_yaml_value core_host "$CORE_HOST" "$LOAD_FEATURES_PARAMS"
     write_yaml_number core_port "$CORE_PORT" "$LOAD_FEATURES_PARAMS"
