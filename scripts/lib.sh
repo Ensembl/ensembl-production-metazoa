@@ -1679,25 +1679,38 @@ function write_yaml_number () {
   printf '%s: %s\n' "$1" "$2" >> "$3"
 }
 
-function run_genomio_nextflow () {
+function genomio_nextflow_command () {
   local PIPELINE="$1"
   local PIPELINE_DIR="$2"
   local PARAMS_FILE="$3"
   local WORK_DIR="$PIPELINE_DIR/work"
 
+  printf 'pushd %q || exit $?\n' "$PIPELINE_DIR"
+  printf 'nextflow run %q \\\n' "$ENSEMBL_ROOT_DIR/$PIPELINE/main.nf"
+  printf '  -ansi-log false \\\n'
+  printf '  -profile slurm \\\n'
+  printf '  -params-file %q \\\n' "$PARAMS_FILE"
+  printf '  -work-dir %q \\\n' "$WORK_DIR"
+  printf '  --email %q \\\n' "$USER@ebi.ac.uk"
+  printf '  --email_on_fail %q \\\n' "$USER@ebi.ac.uk"
+  printf '  -resume || exit $?\n'
+  printf 'popd\n'
+}
+
+function run_genomio_nextflow () {
+  local PIPELINE="$1"
+  local PIPELINE_DIR="$2"
+  local PARAMS_FILE="$3"
+  local CONTINUE_FILE="${4:-}"
+  local WORK_DIR="$PIPELINE_DIR/work"
+
   mkdir -p "$WORK_DIR" "$PIPELINE_DIR/results"
-  (
-    pushd "$PIPELINE_DIR" || exit $?
-    nextflow run "$ENSEMBL_ROOT_DIR/$PIPELINE/main.nf" \
-      -ansi-log false \
-      -profile slurm \
-      -params-file "$PARAMS_FILE" \
-      -work-dir "$WORK_DIR" \
-      --email "$USER@ebi.ac.uk" \
-      --email_on_fail "$USER@ebi.ac.uk" \
-      -resume || exit $?
-    popd
-  )
+  local COMMAND
+  COMMAND="$(genomio_nextflow_command "$PIPELINE" "$PIPELINE_DIR" "$PARAMS_FILE")"
+  if [ -n "$CONTINUE_FILE" ]; then
+    printf '%s\n\n' "$COMMAND" >> "$CONTINUE_FILE"
+  fi
+  ( eval "$COMMAND" )
 }
 
 function append_json_paths () {
@@ -1772,11 +1785,15 @@ function run_genomio_repeat_masking () {
         set -x
     fi
 
-    local REPEATMASKER_DIR="$PIPELINE_OUT_DIR/genomio-repeatmasker"
-    local TRF_DIR="$PIPELINE_OUT_DIR/genomio-trf"
-    local RED_DIR="$PIPELINE_OUT_DIR/genomio-red"
-    local LOAD_FEATURES_DIR="$PIPELINE_OUT_DIR/genomio-load-features"
+    local REPEAT_MASKING_DIR="$PIPELINE_OUT_DIR/repeat_masking"
+    local CONTINUE_FILE="$REPEAT_MASKING_DIR/_continue"
+    local REPEATMASKER_DIR="$REPEAT_MASKING_DIR/genomio-repeatmasker"
+    local TRF_DIR="$REPEAT_MASKING_DIR/genomio-trf"
+    local RED_DIR="$REPEAT_MASKING_DIR/genomio-red"
+    local LOAD_FEATURES_DIR="$REPEAT_MASKING_DIR/genomio-load-features"
     mkdir -p "$REPEATMASKER_DIR" "$TRF_DIR" "$RED_DIR" "$LOAD_FEATURES_DIR"
+    : > "$CONTINUE_FILE"
+    printf 'export REPBASE_QUERY_UTIL_DIR=%q\n\n' "${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}" >> "$CONTINUE_FILE"
 
     local REPEATMASKER_PARAMS="$REPEATMASKER_DIR/params.yaml"
     : > "$REPEATMASKER_PARAMS"
@@ -1812,7 +1829,7 @@ function run_genomio_repeat_masking () {
 
     export REPBASE_QUERY_UTIL_DIR="${REPBASE_QUERY_UTIL_DIR:-$REPUTIL_PATH}"
     run_genomio_nextflow genomio-repeatmasker "$REPEATMASKER_DIR" \
-        "$REPEATMASKER_PARAMS"
+        "$REPEATMASKER_PARAMS" "$CONTINUE_FILE"
 
     local TRF_PARAMS="$TRF_DIR/params.yaml"
     : > "$TRF_PARAMS"
@@ -1822,7 +1839,7 @@ function run_genomio_repeat_masking () {
     write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
     write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
     write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
-    run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS"
+    run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$CONTINUE_FILE"
 
     local DISABLE_RED
     DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
@@ -1839,7 +1856,7 @@ function run_genomio_repeat_masking () {
         write_yaml_number prod_port "$PROD_PORT" "$RED_PARAMS"
         write_yaml_value prod_user "$PROD_USER" "$RED_PARAMS"
         write_yaml_value prod_database "$PROD_DBNAME" "$RED_PARAMS"
-        run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS"
+        run_genomio_nextflow genomio-red "$RED_DIR" "$RED_PARAMS" "$CONTINUE_FILE"
     fi
 
     local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
@@ -1868,7 +1885,8 @@ function run_genomio_repeat_masking () {
     write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
     write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
     run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
-        "$LOAD_FEATURES_PARAMS"
+        "$LOAD_FEATURES_PARAMS" "$CONTINUE_FILE"
+    printf 'touch %q\n' "$DONE_TAGS_DIR/_repeat_features" >> "$CONTINUE_FILE"
     touch_done _repeat_features
   fi
 }
