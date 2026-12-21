@@ -1824,7 +1824,7 @@ function run_genomio_repeat_masking () {
     DISABLE_REPBASE_NAME_UPCAST="$(get_meta_conf "$META_FILE_RAW" DISABLE_REPBASE_NAME_UPCAST)"
     case "${DISABLE_REPBASE_NAME_UPCAST^^}" in
         YES|1|TRUE)
-        printf 'repbase_upcast: false\n' >> "$REPEATMASKER_PARAMS"
+        write_yaml_boolean repbase_upcast false "$REPEATMASKER_PARAMS"
         ;;
     esac
 
@@ -1835,7 +1835,7 @@ function run_genomio_repeat_masking () {
     fi
     case "${REPBASE_FILTER^^}" in
         NO|0|FALSE)
-        printf 'filter_custom_library: false\n' >> "$REPEATMASKER_PARAMS"
+        write_yaml_boolean filter_repbase false "$REPEATMASKER_PARAMS"
         ;;
     esac
 
@@ -1852,6 +1852,26 @@ function run_genomio_repeat_masking () {
     write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
     write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
     run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$CONTINUE_FILE"
+
+    local TRF_PARAMS="$TRF_DIR/params.yaml"
+    : > "$TRF_PARAMS"
+    write_yaml_value fasta "$GENOME_FASTA" "$TRF_PARAMS"
+    write_yaml_value outdir "$TRF_DIR/results" "$TRF_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$TRF_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
+    run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$CONTINUE_FILE"
+
+    #local DUST_PARAMS="$DUST_DIR/params.yaml"
+    #: > "$DUST_PARAMS"
+    #write_yaml_value fasta "$GENOME_FASTA" "$DUST_PARAMS"
+    #write_yaml_value outdir "$DUST_DIR/results" "$DUST_PARAMS"
+    #write_yaml_value prod_host "$PROD_HOST" "$DUST_PARAMS"
+    #write_yaml_number prod_port "$PROD_PORT" "$DUST_PARAMS"
+    #write_yaml_value prod_user "$PROD_USER" "$DUST_PARAMS"
+    #write_yaml_value prod_database "$PROD_DBNAME" "$DUST_PARAMS"
+    #run_genomio_nextflow genomio-dust "$DUST_DIR" "$DUST_PARAMS" "$CONTINUE_FILE"
 
     local DISABLE_RED
     DISABLE_RED="$(get_meta_conf "$META_FILE_RAW" DISABLE_RED)"
@@ -1876,6 +1896,7 @@ function run_genomio_repeat_masking () {
     append_json_paths "$JSON_MANIFEST" "$REPEATMASKER_DIR/results" \
         -name '*.repeatmask_customlib.json' -o -name '*.repeatmask_repbase.json'
     append_json_paths "$JSON_MANIFEST" "$TRF_DIR/results" -name '*.trf.json'
+    #append_json_paths "$JSON_MANIFEST" "$DUST_DIR/results" -name '*.dust.json'
     if [ "$RUN_RED" = YES ]; then
         append_json_paths "$JSON_MANIFEST" "$RED_DIR/results" -name '*.repeatdetector.json'
     fi
