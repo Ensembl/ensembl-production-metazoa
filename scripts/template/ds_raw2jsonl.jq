@@ -9,7 +9,7 @@
   _REFSEQ_ANN_REPORT_URL_: .annotation_info.report_url,
   _ANNOTATION_PROVIDER_NAME_: .annotation_info.provider,
 
-  taxon_id: .organism.tax_id,
+  _TAXON_ID_: .organism.tax_id,
   scientific_name: .organism.organism_name,
   _COMMON_NAME_: .organism.common_name,
 }
