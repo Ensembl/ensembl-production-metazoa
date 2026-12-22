@@ -1853,16 +1853,6 @@ function run_genomio_repeat_masking () {
     write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
     run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$CONTINUE_FILE"
 
-    local TRF_PARAMS="$TRF_DIR/params.yaml"
-    : > "$TRF_PARAMS"
-    write_yaml_value fasta "$GENOME_FASTA" "$TRF_PARAMS"
-    write_yaml_value outdir "$TRF_DIR/results" "$TRF_PARAMS"
-    write_yaml_value prod_host "$PROD_HOST" "$TRF_PARAMS"
-    write_yaml_number prod_port "$PROD_PORT" "$TRF_PARAMS"
-    write_yaml_value prod_user "$PROD_USER" "$TRF_PARAMS"
-    write_yaml_value prod_database "$PROD_DBNAME" "$TRF_PARAMS"
-    run_genomio_nextflow genomio-trf "$TRF_DIR" "$TRF_PARAMS" "$CONTINUE_FILE"
-
     #local DUST_PARAMS="$DUST_DIR/params.yaml"
     #: > "$DUST_PARAMS"
     #write_yaml_value fasta "$GENOME_FASTA" "$DUST_PARAMS"
