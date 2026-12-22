@@ -1995,8 +1995,8 @@ function run_genomio_ncrna_features () {
     write_yaml_value rfam_seed "$RFAM_SEED" "$RFAM_PARAMS"
 
     # This should be dealt with by the pipeline itself
-    rfmam_cm_url="https://ftp.ebi.ac.uk/pub/databases/Rfam/CURRENT/Rfam.cm.gz"
-    wget -O "$RFAM_DIR/Rfam.cm.gz" "$rfmam_cm_url"
+    rfam_cm_url="https://ftp.ebi.ac.uk/pub/databases/Rfam/CURRENT/Rfam.cm.gz"
+    wget -O "$RFAM_DIR/Rfam.cm.gz" "$rfam_cm_url"
     write_yaml_value rfam_cm "$RFAM_DIR/Rfam.cm.gz" "$RFAM_PARAMS"
 
     run_genomio_nextflow genomio-rfam "$RFAM_DIR" "$RFAM_PARAMS" "$CONTINUE_FILE"
