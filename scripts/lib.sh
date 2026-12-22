@@ -1925,6 +1925,125 @@ function run_genomio_repeat_masking () {
   fi
 }
 
+function run_genomio_ncrna_features () {
+  local CMD="$1"
+  local PROD_SERVER="$2"
+  local DBNAME="$3"
+  local META_FILE="$4"
+  local META_FILE_RAW="$5"
+  local ASM_DIR="$6"
+  local DATA_DIR="$7"
+  local PROD_DBNAME="$8"
+
+  local PIPELINE_OUT_DIR="$DATA_DIR/data/pipeline_out/ncrna_features"
+  local DONE_TAG='_ncrna_features'
+  if ! check_done "$DONE_TAG"; then
+    local GENOME_FASTA
+    GENOME_FASTA="$(get_meta_conf "$META_FILE" FNA_FILE)"
+    case "$GENOME_FASTA" in
+      /*) ;;
+      *) GENOME_FASTA="$ASM_DIR/$GENOME_FASTA" ;;
+    esac
+
+    local TAXONOMY_LEVELS
+    TAXONOMY_LEVELS="$(get_meta_conf "$META_FILE_RAW" TAXONOMY_LEVELS)"
+    case "$TAXONOMY_LEVELS" in
+      /*) ;;
+      *) TAXONOMY_LEVELS="${MZ_SCRIPTS%/scripts}/$TAXONOMY_LEVELS" ;;
+    esac
+    local DIVISION
+    DIVISION="$(get_meta_conf "$META_FILE_RAW" DIVISION)"
+    local RFAM_SEED
+    RFAM_SEED="$(get_meta_conf "$META_FILE_RAW" RFAM_SEED)"
+    local SPECIES_NAME
+    SPECIES_NAME="$(get_meta_str "$META_FILE" species.scientific_name)"
+
+    local TRACE_ENABLED=NO
+    [[ "$-" == *x* ]] && TRACE_ENABLED=YES
+    set +x
+    local CORE_MYSQL_DETAILS
+    local PROD_MYSQL_DETAILS
+    local CORE_HOST
+    local CORE_PORT
+    local CORE_USER
+    local PROD_HOST
+    local PROD_PORT
+    local PROD_USER
+    CORE_MYSQL_DETAILS=$("$CMD"-w details mysql)
+    PROD_MYSQL_DETAILS=$("$PROD_SERVER" details mysql)
+    CORE_HOST=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" host)
+    CORE_PORT=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" port)
+    CORE_USER=$(parse_mysql_detail "$CORE_MYSQL_DETAILS" user)
+    PROD_HOST=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" host)
+    PROD_PORT=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" port)
+    PROD_USER=$(parse_mysql_detail "$PROD_MYSQL_DETAILS" user)
+    if [[ "$CORE_MYSQL_DETAILS" != *" --password="* ]]; then
+      echo "core database details do not contain --password" >> /dev/stderr
+      exit 1
+    fi
+    local details="$CORE_MYSQL_DETAILS"
+    nextflow secrets set CORE_DB_PASSWORD "${details#* --password=}"
+    unset details CORE_MYSQL_DETAILS PROD_MYSQL_DETAILS
+    if [ "$TRACE_ENABLED" = YES ]; then
+      set -x
+    fi
+
+    local CONTINUE_FILE="$PIPELINE_OUT_DIR/_continue"
+    local RFAM_DIR="$PIPELINE_OUT_DIR/genomio-rfam"
+    local TRNASCAN_DIR="$PIPELINE_OUT_DIR/genomio-trnascan"
+    local LOAD_FEATURES_DIR="$PIPELINE_OUT_DIR/genomio-load-features"
+    mkdir -p "$RFAM_DIR" "$TRNASCAN_DIR" "$LOAD_FEATURES_DIR"
+    : > "$CONTINUE_FILE"
+
+    local RFAM_PARAMS="$RFAM_DIR/params.yaml"
+    : > "$RFAM_PARAMS"
+    write_yaml_value input "$GENOME_FASTA" "$RFAM_PARAMS"
+    write_yaml_value outdir "$RFAM_DIR/results" "$RFAM_PARAMS"
+    write_yaml_value species "$SPECIES_NAME" "$RFAM_PARAMS"
+    write_yaml_value taxonomy_levels "$TAXONOMY_LEVELS" "$RFAM_PARAMS"
+    write_yaml_value division "$DIVISION" "$RFAM_PARAMS"
+    write_yaml_value rfam_seed "$RFAM_SEED" "$RFAM_PARAMS"
+    run_genomio_nextflow genomio-rfam "$RFAM_DIR" "$RFAM_PARAMS" "$CONTINUE_FILE"
+
+    local TRNASCAN_PARAMS="$TRNASCAN_DIR/params.yaml"
+    : > "$TRNASCAN_PARAMS"
+    write_yaml_value fasta "$GENOME_FASTA" "$TRNASCAN_PARAMS"
+    write_yaml_value outdir "$TRNASCAN_DIR/results" "$TRNASCAN_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$TRNASCAN_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$TRNASCAN_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$TRNASCAN_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$TRNASCAN_PARAMS"
+    run_genomio_nextflow genomio-trnascan "$TRNASCAN_DIR" "$TRNASCAN_PARAMS" "$CONTINUE_FILE"
+
+    local JSON_MANIFEST="$LOAD_FEATURES_DIR/json_manifest.txt"
+    : > "$JSON_MANIFEST"
+    append_json_paths "$JSON_MANIFEST" "$RFAM_DIR/results" -name '*.json'
+    append_json_paths "$JSON_MANIFEST" "$TRNASCAN_DIR/results" -name '*.json'
+    if [ ! -s "$JSON_MANIFEST" ]; then
+      echo "no Genomio ncRNA feature JSON files were found for $DBNAME" >> /dev/stderr
+      exit 1
+    fi
+
+    local LOAD_FEATURES_PARAMS="$LOAD_FEATURES_DIR/params.yaml"
+    : > "$LOAD_FEATURES_PARAMS"
+    write_yaml_value json_manifest "$JSON_MANIFEST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_boolean skip_core_backup true "$LOAD_FEATURES_PARAMS"
+    write_yaml_value outdir "$LOAD_FEATURES_DIR/results" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_host "$CORE_HOST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_number core_port "$CORE_PORT" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_user "$CORE_USER" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value core_database "$DBNAME" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_host "$PROD_HOST" "$LOAD_FEATURES_PARAMS"
+    write_yaml_number prod_port "$PROD_PORT" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_user "$PROD_USER" "$LOAD_FEATURES_PARAMS"
+    write_yaml_value prod_database "$PROD_DBNAME" "$LOAD_FEATURES_PARAMS"
+    run_genomio_nextflow genomio-load-features "$LOAD_FEATURES_DIR" \
+      "$LOAD_FEATURES_PARAMS" "$CONTINUE_FILE"
+    printf 'touch %q\n' "$DONE_TAGS_DIR/$DONE_TAG" >> "$CONTINUE_FILE"
+    touch_done "$DONE_TAG"
+  fi
+}
+
 function run_core_stats () {
   local CMD="$1"
   local DBNAME="$2"

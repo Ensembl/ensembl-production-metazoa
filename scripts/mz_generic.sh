@@ -264,6 +264,9 @@ if [ -n "$GFF_FILE" ]; then
   # RNA genes
   RUN_RNA_GENES=$(get_meta_conf $META_FILE_RAW RUN_RNA_GENES)
   if [ -z "$RUN_RNA_GENES" -o "x$RUN_RNA_GENES" != "xNO" ]; then
+    # Proposed replacement once the Genomio ncRNA feature flow is enabled:
+    # run_genomio_ncrna_features "$CMD" "$PROD_SERVER" "$DBNAME" \
+    #   "$META_FILE" "$META_FILE_RAW" "$ASM_DIR" "$DATA_DIR" "$PROD_DBNAME"
     run_rna_genes $CMD_W $DBNAME $SPECIES $ENSEMBL_ROOT_DIR \
       $DATA_DIR/data/pipeline_out/rna_features '_opt' "$(get_meta_conf $META_FILE_RAW RNA_GENE_PARAMS)"
     backup_relink $DBNAME $CMD rna_genes $DATA_DIR/bup
