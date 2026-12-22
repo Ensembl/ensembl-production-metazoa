@@ -1,0 +1,169 @@
+Rfam_acc	Taxa	LCA	Viridiplantae	LCA_Viridiplantae
+RF00001	11658	cellular organisms	264	Viridiplantae
+RF00002	1521	cellular organisms	234	Viridiplantae
+RF00003	1518	cellular organisms	260	Viridiplantae
+RF00004	2537	cellular organisms	263	Viridiplantae
+RF00005	12508	cellular organisms	265	Viridiplantae
+RF00006	422	Eukaryota	0	outside Viridiplantae
+RF00007	1146	Eukaryota	224	Streptophyta
+RF00008	10	cellular organisms	4	Streptophytina
+RF00009	1787	cellular organisms	4	rosids
+RF00010	8520	cellular organisms	12	Viridiplantae
+RF00011	925	cellular organisms	0	outside Viridiplantae
+RF00012	1189	cellular organisms	59	Viridiplantae
+RF00013	4638	cellular organisms	11	Streptophytina
+RF00014	41	cellular organisms	1	Oryza sativa Indica Group
+RF00015	2465	Eukaryota	262	Viridiplantae
+RF00016	924	Eukaryota	234	Viridiplantae
+RF00017	1201	cellular organisms	26	Viridiplantae
+RF00018	194	cellular organisms	1	Oryza sativa Indica Group
+RF00019	633	Eukaryota	2	Mesangiospermae
+RF00020	2406	Eukaryota	257	Viridiplantae
+RF00021	204	cellular organisms	0	outside Viridiplantae
+RF00022	227	cellular organisms	2	Pentapetalae
+RF00023	7893	cellular organisms	10	Streptophytina
+RF00024	447	Vertebrata	0	outside Viridiplantae
+RF00025	3	Intramacronucleata	0	outside Viridiplantae
+RF00026	2489	Eukaryota	263	Viridiplantae
+RF00027	776	Bilateria	0	outside Viridiplantae
+RF00028	1192	cellular organisms	215	Viridiplantae
+RF00029	3068	cellular organisms	238	Viridiplantae
+RF00030	2272	Eukaryota	255	Viridiplantae
+RF00031	713	cellular organisms	5	Viridiplantae
+RF00032	954	cellular organisms	10	Viridiplantae
+RF00033	44	cellular organisms	0	outside Viridiplantae
+RF00034	91	cellular organisms	0	outside Viridiplantae
+RF00035	26	Enterobacteriaceae	0	outside Viridiplantae
+RF00036	2	Bacteria	0	outside Viridiplantae
+RF00037	573	Eukaryota	2	Spermatophyta
+RF00038	1	Listeria monocytogenes EGD-e	0	outside Viridiplantae
+RF00039	13	cellular organisms	0	outside Viridiplantae
+RF00040	123	cellular organisms	0	outside Viridiplantae
+RF00042	30	cellular organisms	0	outside Viridiplantae
+RF00043	12	Pseudomonadota	0	outside Viridiplantae
+RF00044	0	beyond root (cellular organisms)	0	outside Viridiplantae
+RF00045	636	Metazoa	0	outside Viridiplantae
+RF00046	218	Embryophyta	218	Embryophyta
+RF00047	275	Eukaryota	5	Mesangiospermae
+RF00048	1	Trichinella murrelli	0	outside Viridiplantae
+RF00049	1185	cellular organisms	240	Viridiplantae
+RF00050	5011	cellular organisms	6	Streptophytina
+RF00051	632	Vertebrata	0	outside Viridiplantae
+RF00052	31	Eukaryota	1	Taxus chinensis
+RF00053	764	cellular organisms	2	Euphyllophyta
+RF00054	240	Eukaryota	222	Euphyllophyta
+RF00055	347	Eukaryota	219	Spermatophyta
+RF00056	594	Gnathostomata	0	outside Viridiplantae
+RF00057	170	cellular organisms	1	Oryza sativa Indica Group
+RF00058	4	Thermococcaceae	0	outside Viridiplantae
+RF00059	8591	cellular organisms	242	Viridiplantae
+RF00060	3	Thermococcaceae	0	outside Viridiplantae
+RF00061	0	beyond root (cellular organisms)	0	outside Viridiplantae
+RF00062	4	Methanobacteriota	0	outside Viridiplantae
+RF00063	4	Thermococcaceae	0	outside Viridiplantae
+RF00064	8	Methanobacteriota	0	outside Viridiplantae
+RF00065	3	Thermococcaceae	0	outside Viridiplantae
+RF00066	551	cellular organisms	16	Mesangiospermae
+RF00067	630	Bilateria	0	outside Viridiplantae
+RF00068	530	Bilateria	0	outside Viridiplantae
+RF00069	1174	cellular organisms	257	Viridiplantae
+RF00070	308	Eukaryota	18	BOP clade
+RF00071	575	Euteleostomi	0	outside Viridiplantae
+RF00072	309	Euteleostomi	0	outside Viridiplantae
+RF00073	220	Spermatophyta	220	Spermatophyta
+RF00074	760	Bilateria	0	outside Viridiplantae
+RF00075	227	Eukaryota	226	Embryophyta
+RF00076	636	Eukaryota	1	Brassica carinata
+RF00077	23	cellular organisms	0	outside Viridiplantae
+RF00078	137	cellular organisms	0	outside Viridiplantae
+RF00079	112	cellular organisms	0	outside Viridiplantae
+RF00080	1039	cellular organisms	7	Streptophytina
+RF00081	64	cellular organisms	0	outside Viridiplantae
+RF00082	138	cellular organisms	0	outside Viridiplantae
+RF00083	120	cellular organisms	0	outside Viridiplantae
+RF00084	48	cellular organisms	0	outside Viridiplantae
+RF00085	145	Tetrapoda	0	outside Viridiplantae
+RF00086	174	Eukaryota	0	outside Viridiplantae
+RF00087	397	Gnathostomata	0	outside Viridiplantae
+RF00088	263	Euteleostomi	0	outside Viridiplantae
+RF00089	504	Eukaryota	0	outside Viridiplantae
+RF00090	617	Bilateria	0	outside Viridiplantae
+RF00091	577	Eumetazoa	0	outside Viridiplantae
+RF00092	595	Gnathostomata	0	outside Viridiplantae
+RF00093	948	Eukaryota	169	Viridiplantae
+RF00094	2	Arthropoda	0	outside Viridiplantae
+RF00095	10	Archaea	0	outside Viridiplantae
+RF00096	446	Eukaryota	1	Helianthus annuus
+RF00097	215	Eukaryota	208	Magnoliopsida
+RF00099	405	Chordata	0	outside Viridiplantae
+RF00100	650	Eumetazoa	0	outside Viridiplantae
+RF00101	239	cellular organisms	1	Oryza sativa Indica Group
+RF00102	1	Calonectris borealis	0	outside Viridiplantae
+RF00103	940	Eukaryota	13	Euphyllophyta
+RF00104	839	Eumetazoa	0	outside Viridiplantae
+RF00105	129	Bilateria	0	outside Viridiplantae
+RF00106	108	cellular organisms	2	Streptophytina
+RF00107	12	cellular organisms	0	outside Viridiplantae
+RF00108	163	cellular organisms	4	Mesangiospermae
+RF00109	537	Opisthokonta	0	outside Viridiplantae
+RF00110	133	cellular organisms	1	Oryza sativa Indica Group
+RF00111	288	cellular organisms	1	Oryza sativa Indica Group
+RF00112	103	cellular organisms	0	outside Viridiplantae
+RF00113	34	cellular organisms	0	outside Viridiplantae
+RF00114	736	cellular organisms	3	Streptophytina
+RF00115	27	cellular organisms	0	outside Viridiplantae
+RF00116	16	cellular organisms	0	outside Viridiplantae
+RF00117	14	cellular organisms	0	outside Viridiplantae
+RF00118	46	cellular organisms	0	outside Viridiplantae
+RF00119	19	cellular organisms	0	outside Viridiplantae
+RF00121	25	cellular organisms	0	outside Viridiplantae
+RF00122	16	cellular organisms	0	outside Viridiplantae
+RF00124	10	Enterobacteriaceae	0	outside Viridiplantae
+RF00125	5	Enterobacteriaceae	0	outside Viridiplantae
+RF00126	33	cellular organisms	0	outside Viridiplantae
+RF00127	927	cellular organisms	2	lamiids
+RF00128	144	cellular organisms	4	Streptophytina
+RF00129	631	Gnathostomata	0	outside Viridiplantae
+RF00130	616	cellular organisms	0	outside Viridiplantae
+RF00131	633	Opisthokonta	0	outside Viridiplantae
+RF00132	223	Eukaryota	219	Spermatophyta
+RF00133	698	Eukaryota	220	Viridiplantae
+RF00134	228	Eukaryota	221	Streptophytina
+RF00135	226	Viridiplantae	226	Viridiplantae
+RF00136	196	Euteleostomi	0	outside Viridiplantae
+RF00137	638	Eukaryota	2	Mesangiospermae
+RF00138	649	Opisthokonta	0	outside Viridiplantae
+RF00139	536	Eukaryota	4	Magnoliopsida
+RF00140	721	cellular organisms	0	outside Viridiplantae
+RF00142	30	Poaceae	30	Poaceae
+RF00143	20	Schizophora	0	outside Viridiplantae
+RF00144	632	Vertebrata	0	outside Viridiplantae
+RF00145	201	Eukaryota	200	Viridiplantae
+RF00147	579	Eukaryota	203	Embryophyta
+RF00149	232	Viridiplantae	232	Viridiplantae
+RF00150	566	cellular organisms	1	Tetracentron sinense
+RF00151	668	Bilateria	0	outside Viridiplantae
+RF00152	639	Opisthokonta	0	outside Viridiplantae
+RF00153	405	Eukaryota	1	Macleaya cordata
+RF00154	538	Gnathostomata	0	outside Viridiplantae
+RF00155	509	Sarcopterygii	0	outside Viridiplantae
+RF00156	372	Eumetazoa	0	outside Viridiplantae
+RF00157	530	Gnathostomata	0	outside Viridiplantae
+RF00158	575	Bilateria	0	outside Viridiplantae
+RF00159	14	Eukaryota	12	Oryzeae
+RF00160	270	Eukaryota	246	Viridiplantae
+RF00161	8	Drosophila	0	outside Viridiplantae
+RF00162	3980	cellular organisms	3	Mesangiospermae
+RF00163	554	cellular organisms	3	Streptophytina
+RF00164	8	Endopterygota	0	outside Viridiplantae
+RF00165	24	cellular organisms	2	Pentapetalae
+RF00166	90	cellular organisms	5	Streptophytina
+RF00167	1362	cellular organisms	0	outside Viridiplantae
+RF00168	1890	cellular organisms	4	Mesangiospermae
+RF00169	6858	cellular organisms	12	Viridiplantae
+RF00170	18	cellular organisms	0	outside Viridiplantae
+RF00171	1	Photinus pyralis	0	outside Viridiplantae
+RF00172	502	Tetrapoda	0	outside Viridiplantae
+RF00173	0	beyond root (cellular organisms)	0	outside Viridiplantae
+RF00174	7459	cellular organisms	11	Streptophytina
+RF00175	4	cellular organisms	0	outside Virid
